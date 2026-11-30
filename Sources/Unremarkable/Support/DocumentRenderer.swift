@@ -199,8 +199,16 @@ actor DocumentRenderer {
         return out
     }
 
-    /// All smart highlights in the document, in page order.
+    /// Highlights in the document, in page order.
     func highlights(_ doc: DocumentItem) async -> [HighlightItem] {
+        if SampleData.isActive, let pdf = try? await pdf(for: doc) {
+            return (0..<pdf.pageCount).flatMap { index in
+                (pdf.page(at: index)?.annotations ?? []).compactMap { annotation in
+                    guard annotation.type == "Highlight", let text = annotation.contents else { return nil }
+                    return HighlightItem(pageIndex: index, text: text, color: .rgb(255, 213, 74))
+                }
+            }
+        }
         var out: [HighlightItem] = []
         for i in 0..<doc.displayPageCount {
             guard let page = await rmPage(doc, i) else { continue }

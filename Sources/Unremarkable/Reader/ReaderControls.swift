@@ -22,6 +22,8 @@ struct SwipePager: NSViewRepresentable {
         private var monitor: Any?
         private var accumulated: CGFloat = 0
         private var fired = false
+        /// The gesture's direction, settled by its first few points: true = horizontal (a page swipe).
+        private var horizontal: Bool?
 
         override func viewDidMoveToWindow() {
             super.viewDidMoveToWindow()
@@ -43,16 +45,25 @@ struct SwipePager: NSViewRepresentable {
             guard e.window === window, e.hasPreciseScrollingDeltas, e.momentumPhase.isEmpty else { return false }
             let p = convert(e.locationInWindow, from: nil)
             guard bounds.contains(p) else { return false }
-            if e.phase.contains(.began) { accumulated = 0; fired = false }
+            if e.phase.contains(.began) { accumulated = 0; fired = false; horizontal = nil }
+            if e.phase.contains(.ended) || e.phase.contains(.cancelled) {
+                defer { accumulated = 0; fired = false; horizontal = nil }
+                return horizontal == true
+            }
             let dx = e.scrollingDeltaX, dy = e.scrollingDeltaY
-            guard abs(dx) > abs(dy) || accumulated != 0 else { return false }
+            // A vertical scroll often starts with a sideways twitch; only a clearly sideways start is a swipe,
+            // and once decided the whole gesture goes one way (so long pages scroll down freely).
+            if horizontal == nil {
+                guard abs(dx) + abs(dy) >= 3 else { return false }
+                horizontal = abs(dx) > abs(dy) * 1.5
+            }
+            guard horizontal == true else { return false }
             accumulated += dx
             if !fired, abs(accumulated) > 60 {
                 fired = true
                 // Fingers moving left (negative delta) brings in the next page, as on an iPad.
                 onSwipe?(accumulated < 0 ? 1 : -1)
             }
-            if e.phase.contains(.ended) || e.phase.contains(.cancelled) { accumulated = 0; fired = false }
             return true
         }
     }

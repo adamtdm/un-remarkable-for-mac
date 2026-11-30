@@ -2,6 +2,7 @@ import RMKit
 import SwiftUI
 
 struct PairingView: View {
+    @Environment(\.appAccent) private var accent
     @Environment(AppModel.self) private var model
     @State private var code = ""
     @State private var busy = false
@@ -35,7 +36,7 @@ struct PairingView: View {
                     Rectangle().fill(Paper.rule).frame(height: 1)
                 }
                 if let error {
-                    Text(error).font(.mono(12.5)).foregroundStyle(Paper.accent)
+                    Text(error).font(.mono(12.5)).foregroundStyle(accent.color)
                 }
                 HStack(spacing: 14) {
                     Button(busy ? "connecting…" : "connect", action: connect)

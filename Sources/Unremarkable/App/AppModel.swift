@@ -57,7 +57,7 @@ struct SyncLogLine: Identifiable {
 final class AppModel {
     static let shared = AppModel()
 
-    let paths = AppPaths()
+    let paths = AppPaths(sampleData: SampleData.isActive)
     let auth: AuthManager
     let client: CloudClient
     let sync: SyncEngine
@@ -69,6 +69,7 @@ final class AppModel {
 
     /// This Mac's index, plus the self-hosted web app when Settings › Search › Companion server is on.
     var searchProviders: [any SearchProvider] {
+        guard !SampleData.isActive else { return [localSearch] }
         var out: [any SearchProvider] = [localSearch]
         let d = UserDefaults.standard
         if d.bool(forKey: "companionSearch"), let url = URL(string: (d.string(forKey: "companionURL") ?? Self.defaultCompanionURL).trimmingCharacters(in: .whitespaces)) {
@@ -81,6 +82,7 @@ final class AppModel {
     nonisolated static let defaultCompanionURL = (Bundle.main.object(forInfoDictionaryKey: "UnremarkableCompanionURL") as? String) ?? ""
     nonisolated static let exampleCompanionURL = "http://my-server:8099"
 
+    var sampleDataError: String?
     var isPaired = false
     var documents: [DocumentItem] = [] { didSet { rebuildIndexes() } }
     private(set) var byID: [String: DocumentItem] = [:]
@@ -149,12 +151,19 @@ final class AppModel {
     private init() {
         db = try! LibraryDatabase(url: paths.database)
         blobs = BlobStore(root: paths.blobs)
-        auth = AuthManager()
+        auth = SampleData.isActive ? AuthManager(storage: InMemoryTokenStorage()) : AuthManager()
         client = CloudClient(auth: auth)
         sync = SyncEngine(client: client, blobs: blobs, db: db)
         indexer = TextIndexer(sync: sync)
         renderer = DocumentRenderer(sync: sync, thumbnails: paths.thumbnails)
         localSearch = LocalSearchProvider(db: db)
+        if SampleData.isActive {
+            do {
+                try SampleData.populate(db: db, blobs: blobs, meetings: MeetingStore(root: paths.support.appending(path: "Meetings")))
+            } catch {
+                sampleDataError = error.localizedDescription
+            }
+        }
         documents = db.allDocuments()
         explicitExclusions = db.explicitExclusions()
         if let s = db.value("lastSync") { lastSync = ISO8601DateFormatter().date(from: s) }
@@ -164,6 +173,7 @@ final class AppModel {
     // MARK: Lifecycle
 
     func bootstrap() async {
+        guard !SampleData.isActive else { return }
         isPaired = await auth.isPaired
         guard isPaired else { return }
         scheduleTimer()
@@ -179,6 +189,7 @@ final class AppModel {
     }
 
     func pair(code: String) async throws {
+        guard !SampleData.isActive else { throw RMError.auth("Switch back to your library to connect a reMarkable.") }
         try await auth.pair(code: code)
         isPaired = true
         addLog("Paired this Mac with your reMarkable account.")
@@ -378,6 +389,14 @@ final class AppModel {
         positionTasks[doc.id]?.cancel()
         // Opening a document restores its saved page; only push real page turns to the cloud.
         guard page != (byID[doc.id]?.lastOpenedPage ?? doc.lastOpenedPage) else { return }
+        if SampleData.isActive, let i = documents.firstIndex(where: { $0.id == doc.id }) {
+            var updated = documents[i]
+            updated.lastOpenedPage = page
+            updated.lastOpened = .now
+            db.upsert([updated])
+            documents[i] = updated
+            return
+        }
         positionTasks[doc.id] = Task {
             try? await Task.sleep(for: .seconds(4))
             guard !Task.isCancelled else { return }
@@ -586,10 +605,11 @@ struct AppPaths {
     let support: URL
     let caches: URL
 
-    init() {
+    init(sampleData: Bool = false) {
         let fm = FileManager.default
-        support = fm.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appending(path: "Unremarkable")
-        caches = fm.urls(for: .cachesDirectory, in: .userDomainMask)[0].appending(path: "Unremarkable")
+        let directory = sampleData ? "Unremarkable Sample Data" : "Unremarkable"
+        support = fm.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appending(path: directory)
+        caches = fm.urls(for: .cachesDirectory, in: .userDomainMask)[0].appending(path: directory)
         for d in [support, caches, thumbnails, epubs] { try? fm.createDirectory(at: d, withIntermediateDirectories: true) }
     }
 

@@ -248,3 +248,19 @@ struct RenderTests {
     #expect(laid[0].anchorY(forOffset: 0) == laid[0].lines[0].baselineY)
     #expect(bottom == laid[1].lines[0].baselineY)
 }
+
+@Test func longNotebookPageGrowsToHoldItsInk() {
+    func layers(bottom: Float) -> [Layer] {
+        let pts = [StrokePoint(x: 0, y: 100, speed: 0, direction: 0, width: 2, pressure: 0.5),
+                   StrokePoint(x: 10, y: bottom, speed: 0, direction: 0, width: 2, pressure: 0.5)]
+        return [Layer(name: "Layer 1", strokes: [Stroke(tool: ToolType(raw: 2), color: .black, thicknessScale: 1, points: pts)])]
+    }
+    func height(_ bottom: Float) -> Int {
+        RmParser.extendedHeight(frame: 1872, layers: layers(bottom: bottom), highlights: [], paragraphs: [],
+                                textPosX: -468, textPosY: 234, textWidth: 936)
+    }
+    #expect(height(1500) == 1872)
+    #expect(height(1872 + 300) == 1872 + 624)
+    #expect(height(5000) > 5000)
+    #expect(height(5000) % 624 == 0)
+}

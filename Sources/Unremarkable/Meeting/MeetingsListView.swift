@@ -199,6 +199,7 @@ struct MeetingMenuLabel: View {
 
 /// Today's calendar meetings with a Record button (or a prompt to connect calendars).
 struct UpNextView: View {
+    @Environment(\.appAccent) private var accent
     @State private var calendar = CalendarService.shared
     @State private var recorder = MeetingRecorder.shared
 
@@ -217,7 +218,7 @@ struct UpNextView: View {
                     HStack(alignment: .top, spacing: 12) {
                         VStack(alignment: .leading, spacing: 2) {
                             Text(m.start.formatted(date: .omitted, time: .shortened)).foregroundStyle(Paper.text).monospacedDigit()
-                            Text(m.isNow ? "now" : m.start.formatted(.relative(presentation: .named))).foregroundStyle(m.isNow ? Paper.accent : Paper.textMuted)
+                            Text(m.isNow ? "now" : m.start.formatted(.relative(presentation: .named))).foregroundStyle(m.isNow ? accent.color : Paper.textMuted)
                         }
                         .frame(width: 84, alignment: .leading)
                         VStack(alignment: .leading, spacing: 2) {

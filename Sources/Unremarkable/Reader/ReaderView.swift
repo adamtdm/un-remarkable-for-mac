@@ -147,14 +147,15 @@ struct PageReaderView: View {
 
     private var pageArea: some View {
         GeometryReader { geo in
-            ScrollView(prefs.fit == FitMode.width.rawValue ? .vertical : []) {
-                HStack(spacing: prefs.spread ? 2 : 0) {
+            ScrollView(scrolls ? .vertical : []) {
+                HStack(alignment: .top, spacing: prefs.spread ? 2 : 0) {
                     ForEach(visible, id: \.self) { i in
                         pageView(i, size: geo.size)
                     }
                 }
                 .frame(minWidth: geo.size.width, minHeight: geo.size.height)
             }
+            .id(visible)
             .overlay { if pageTurn != "swipe" { edgeZones } }
             .overlay(alignment: .bottom) {
                 pageScrubber.padding(.bottom, 12)
@@ -174,6 +175,15 @@ struct PageReaderView: View {
         }
     }
 
+    /// A notebook page scrolled down past its frame on the tablet is taller than a sheet of paper.
+    private func isLong(_ i: Int) -> Bool {
+        guard let image = images[i]?.image else { return false }
+        return CGFloat(image.height) / CGFloat(max(image.width, 1)) > 1.45
+    }
+
+    /// Fit width always scrolls; fit page scrolls only when a long page is showing.
+    private var scrolls: Bool { prefs.fit == FitMode.width.rawValue || visible.contains(where: isLong) }
+
     @ViewBuilder
     private func pageView(_ i: Int, size: CGSize) -> some View {
         let perW = (size.width - 40) / CGFloat(visible.count)
@@ -181,7 +191,8 @@ struct PageReaderView: View {
         if let box = images[i] {
             let aspect = CGFloat(box.image.width) / CGFloat(max(box.image.height, 1))
             let fitWidth = prefs.fit == FitMode.width.rawValue
-            let w = fitWidth ? perW : min(perW, perH * aspect)
+            // A long page in fit-page mode keeps the width a normal sheet would have and scrolls down.
+            let w = fitWidth ? perW : min(perW, perH * (isLong(i) ? 0.75 : aspect))
             Image(decorative: box.image, scale: 1)
                 .resizable()
                 .interpolation(.high)

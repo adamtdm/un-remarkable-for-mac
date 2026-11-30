@@ -34,7 +34,7 @@ final class CalendarService: NSObject {
     @ObservationIgnored private var timer: Timer?
     @ObservationIgnored private var notified: Set<String> = []
 
-    var hasAccess: Bool { access == .fullAccess }
+    var hasAccess: Bool { SampleData.isActive || access == .fullAccess }
 
     func start() {
         let center = UNUserNotificationCenter.current()
@@ -52,6 +52,7 @@ final class CalendarService: NSObject {
 
     /// Asks for calendar and notification access (macOS shows its prompts once).
     func requestAccess() async {
+        guard !SampleData.isActive else { return }
         do { _ = try await store.requestFullAccessToEvents() } catch {}
         access = EKEventStore.authorizationStatus(for: .event)
         _ = try? await UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound])
@@ -59,6 +60,13 @@ final class CalendarService: NSObject {
     }
 
     func refresh() {
+        if SampleData.isActive {
+            let start = Date.now.addingTimeInterval(60)
+            upcoming = [UpcomingMeeting(id: "sample-walkthrough", title: "Studio walk-through",
+                                        start: start, end: start.addingTimeInterval(45 * 60),
+                                        attendees: ["Maya Chen", "Sam Reid"], calendar: "Sample calendar", hasVideoLink: false)]
+            return
+        }
         access = EKEventStore.authorizationStatus(for: .event)
         guard hasAccess else { upcoming = []; return }
         let now = Date.now

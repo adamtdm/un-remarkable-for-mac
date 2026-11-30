@@ -307,17 +307,36 @@ public enum RmParser {
         }
 
         // SceneInfo is optional, and files written by other tools may declare the reMarkable 2 size even
-        // when they were then written on with a Paper Pro. Ink outside the RM2 frame means a Paper Pro page.
-        let exceedsRM2 = layers.contains { $0.strokes.contains { $0.points.contains { abs($0.x) > 706 || $0.y > 1880 } } }
-        let size: (Int, Int)
+        // when they were then written on with a Paper Pro. Ink wider than the RM2 frame means a Paper Pro page.
+        // (Ink below the frame is an extended, scrolled page, not a wider tablet: see `extendedHeight`.)
+        let exceedsRM2 = layers.contains { $0.strokes.contains { $0.points.contains { abs($0.x) > 706 } } }
+        var size: (Int, Int)
         if let paperSize, !(exceedsRM2 && paperSize.0 <= RmPage.rm2Size.width) {
             size = paperSize
         } else {
             size = exceedsRM2 ? (RmPage.paperProSize.width, RmPage.paperProSize.height) : (RmPage.rm2Size.width, RmPage.rm2Size.height)
         }
+        size.1 = extendedHeight(frame: size.1, layers: layers, highlights: highlights, paragraphs: paragraphs,
+                                textPosX: textPosX, textPosY: textPosY, textWidth: textWidth)
 
         return RmPage(width: size.0, height: size.1, layers: layers, centerOriginX: true, highlights: highlights,
                       paragraphs: paragraphs, textPosX: textPosX, textPosY: textPosY, textWidth: textWidth)
+    }
+
+    /// The tablet lets you scroll a notebook page down past its frame. The page then grows to hold everything
+    /// written on it, plus a margin, in whole frame-height steps of a third (as the tablet extends it).
+    static func extendedHeight(frame: Int, layers: [Layer], highlights: [HighlightRect], paragraphs: [TypedParagraph],
+                               textPosX: Float, textPosY: Float, textWidth: Float) -> Int {
+        var bottom: CGFloat = 0
+        for l in layers { for s in l.strokes where s.tool != .eraser { for p in s.points { bottom = max(bottom, CGFloat(p.y)) } } }
+        for h in highlights { bottom = max(bottom, CGFloat(h.y + h.h)) }
+        if paragraphs.contains(where: { !$0.text.trimmingCharacters(in: .whitespaces).isEmpty }) {
+            bottom = max(bottom, TypedTextLayout.layout(paragraphs, posX: textPosX, posY: textPosY, width: textWidth).1)
+        }
+        let margin: CGFloat = 120
+        guard bottom + margin > CGFloat(frame) else { return frame }
+        let step = CGFloat(frame) / 3
+        return frame + Int((ceil((bottom + margin - CGFloat(frame)) / step) * step).rounded())
     }
 
     static func readLine(_ r: inout ByteReader, version: Int, end: Int) throws -> Stroke? {

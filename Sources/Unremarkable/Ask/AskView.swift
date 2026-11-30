@@ -16,6 +16,10 @@ final class AskModel {
     var busy = false
     @ObservationIgnored private lazy var qa = NotesQA(sync: AppModel.shared.sync)
 
+    private init() {
+        if SampleData.isActive { ask("What did we decide about the launch budget?") }
+    }
+
     func ask(_ question: String) {
         let q = question.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !q.isEmpty, !busy else { return }
@@ -25,14 +29,21 @@ final class AskModel {
         let model = AppModel.shared
         let docs = model.documents
         let excluded = model.excludedIDs
-        let provider = AIProvider(settings: AISettings.current)
         Task {
+            defer { busy = false }
+            if SampleData.isActive {
+                let passages = await qa.retrieve(q, documents: docs, excluded: excluded, budget: 2_000)
+                exchanges[index].answer = NotesQA.Answer(
+                    text: passages.first?.text ?? "No matching passages in the sample library.",
+                    sources: Array(passages.prefix(1)), considered: passages)
+                return
+            }
+            let provider = AIProvider(settings: AISettings.current)
             do {
                 exchanges[index].answer = try await qa.answer(q, documents: docs, excluded: excluded, provider: provider)
             } catch {
                 exchanges[index].error = error.localizedDescription
             }
-            busy = false
         }
     }
 }
@@ -47,7 +58,7 @@ struct AskView: View {
     var body: some View {
         VStack(spacing: 0) {
             ColumnHeader(title: "ask") {
-                Text(AISettings.current.provider == .apple ? "on this mac, apple intelligence" : AISettings.current.provider.displayName.lowercased())
+                Text(SampleData.isActive ? "sample library search" : AISettings.current.provider.displayName.lowercased())
                     .font(.mono(12.5)).foregroundStyle(Paper.textMuted).lineLimit(1)
                 Spacer(minLength: 12)
                 if !ask.exchanges.isEmpty {
@@ -105,6 +116,7 @@ struct AskView: View {
 }
 
 struct ExchangeCard: View {
+    @Environment(\.appAccent) private var accent
     @Environment(AppModel.self) private var model
     let exchange: AskExchange
     @State private var showAll = false
@@ -113,7 +125,7 @@ struct ExchangeCard: View {
         VStack(alignment: .leading, spacing: 12) {
             Text(exchange.question).font(.display(26)).tracking(-0.6).foregroundStyle(Paper.text)
             if let error = exchange.error {
-                Text(error).font(.mono(12.5)).foregroundStyle(Paper.accent)
+                Text(error).font(.mono(12.5)).foregroundStyle(accent.color)
             } else if let a = exchange.answer {
                 Text(a.text).font(.system(size: 14)).foregroundStyle(Paper.text).textSelection(.enabled)
                     .lineSpacing(4)

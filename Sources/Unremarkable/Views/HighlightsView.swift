@@ -23,8 +23,11 @@ final class HighlightsModel {
         guard progress == nil else { return }
         let model = AppModel.shared
         let docs = model.documents
-            .filter { !$0.isTrashed && ($0.kind == .pdf || $0.kind == .epub) && $0.pages.contains { _ in true } }
-            .filter { d in (0..<d.displayPageCount).contains { d.rmFile(for: $0) != nil } }
+            .filter { !$0.isTrashed && ($0.kind == .pdf || $0.kind == .epub) }
+            .filter { doc in
+                (SampleData.isActive && doc.kind == .pdf)
+                    || (!doc.pages.isEmpty && (0..<doc.displayPageCount).contains { doc.rmFile(for: $0) != nil })
+            }
             .sorted { ($0.lastOpened ?? .distantPast) > ($1.lastOpened ?? .distantPast) }
         progress = (0, docs.count)
         var out: [Book] = []

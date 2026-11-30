@@ -14,9 +14,10 @@ struct UnremarkableApp: App {
     }
 
     var body: some Scene {
-        Window("Library", id: "library") {
+        Window(SampleData.isActive ? "Sample Library" : "Library", id: "library") {
             LibraryView()
                 .environment(model)
+                .appAccentStyle()
                 .frame(minWidth: 820, minHeight: 520)
         }
         .defaultSize(width: 1180, height: 760)
@@ -24,6 +25,7 @@ struct UnremarkableApp: App {
 
         MenuBarExtra {
             MeetingMenu().environment(model)
+                .appAccentStyle()
         } label: {
             MeetingMenuLabel()
         }
@@ -32,6 +34,7 @@ struct UnremarkableApp: App {
         Window("Settings", id: "settings") {
             SettingsView()
                 .environment(model)
+                .appAccentStyle()
                 .appAppearance()
         }
         .defaultSize(width: 880, height: 660)
@@ -46,12 +49,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         NSApp.activate(ignoringOtherApps: true)
         if let dir = ProcessInfo.processInfo.environment["UNREMARKABLE_SNAPSHOT_DIR"] { scheduleSnapshots(to: URL(fileURLWithPath: dir)) }
         MainActor.assumeIsolated {
-            ServerMode.migrate()
-            MCPService.shared.restart()
-            CalendarService.shared.start()
-            UpdateService.shared.start()
+            if SampleData.isActive {
+                CalendarService.shared.refresh()
+            } else {
+                ServerMode.migrate()
+                MCPService.shared.restart()
+                CalendarService.shared.start()
+                UpdateService.shared.start()
+            }
             // Development aid: UNREMARKABLE_UPDATE=install checks the download page and installs any newer version.
-            if ProcessInfo.processInfo.environment["UNREMARKABLE_UPDATE"] == "install" {
+            if !SampleData.isActive, ProcessInfo.processInfo.environment["UNREMARKABLE_UPDATE"] == "install" {
                 Task {
                     await UpdateService.shared.check()
                     FileHandle.standardError.write(Data("UPDATE \(UpdateService.shared.phase) latest=\(UpdateService.shared.latest?.version ?? "-") blocker=\(UpdateService.shared.installBlocker ?? "-")\n".utf8))

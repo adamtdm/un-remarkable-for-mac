@@ -48,6 +48,7 @@ final class MeetingRecorder {
     @ObservationIgnored private var meters: [Speaker: LevelMeter] = [.me: LevelMeter(), .them: LevelMeter()]
     @ObservationIgnored private var ticker: Timer?
     @ObservationIgnored private var saveTask: Task<Void, Never>?
+    @ObservationIgnored private var pendingSaveID: String?
     @ObservationIgnored private var startDate = Date()
 
     private init() {
@@ -88,11 +89,21 @@ final class MeetingRecorder {
 
     private func scheduleSave(_ id: String) {
         saveTask?.cancel()
+        pendingSaveID = id
         saveTask = Task {
             try? await Task.sleep(for: .seconds(1.5))
             guard !Task.isCancelled else { return }
             saveNow(id)
+            pendingSaveID = nil
         }
+    }
+
+    func flushPendingSave() throws {
+        if let id = pendingSaveID, let meeting = meeting(id) {
+            try store.save(meeting)
+        }
+        saveTask?.cancel()
+        pendingSaveID = nil
     }
 
     private func saveNow(_ id: String) {
@@ -308,6 +319,7 @@ final class MeetingRecorder {
     // MARK: AI notes
 
     func generateNotes(_ id: String) async {
+        guard !SampleData.isActive else { return }
         guard var m = meeting(id), busy[id] == nil else { return }
         let model = AppModel.shared
         busy[id] = "Checking your tablet for handwriting…"

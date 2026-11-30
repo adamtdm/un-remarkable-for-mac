@@ -21,6 +21,12 @@ public actor NotesQA {
         public let sources: [Passage]
         /// Everything that was considered, for "show all sources".
         public let considered: [Passage]
+
+        public init(text: String, sources: [Passage], considered: [Passage]) {
+            self.text = text
+            self.sources = sources
+            self.considered = considered
+        }
     }
 
     let sync: SyncEngine

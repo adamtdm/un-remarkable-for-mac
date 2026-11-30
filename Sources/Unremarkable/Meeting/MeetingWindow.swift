@@ -168,7 +168,7 @@ struct MeetingDetail: View {
                             .font(.mono(12.5)).foregroundStyle(Paper.textMuted)
                         Button("write notes") { Task { await recorder.generateNotes(meetingID) } }
                             .buttonStyle(AccentButtonStyle())
-                            .disabled(busy != nil)
+                            .disabled(SampleData.isActive || busy != nil)
                             .padding(.top, 4)
                     }
                     .padding(Columns.gutter)
@@ -208,7 +208,7 @@ struct MeetingDetail: View {
                 Button(meeting.aiNotes.isEmpty ? "write notes" : "rewrite notes") { Task { await recorder.generateNotes(meetingID) } }
                     .buttonStyle(MonoButtonStyle())
                 .help("Write notes with AI from your notes, the transcript and tablet handwriting")
-                .disabled(busy != nil)
+                .disabled(SampleData.isActive || busy != nil)
                 Button("send to tablet") { confirmSend = true }
                     .buttonStyle(AccentButtonStyle())
                     .help("Send the notes and transcript to your reMarkable as a PDF")

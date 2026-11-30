@@ -61,7 +61,7 @@ enum SettingsPane: String, CaseIterable, Identifiable {
 
     var summary: String {
         switch self {
-        case .general: "Choose the app's theme or let it follow your Mac."
+        case .general: "Choose the app’s theme and accent colour."
         case .sync: "Your reMarkable connection, background sync and library rescans."
         case .reading: "How documents look and how pages turn in the reader."
         case .meetings: "Recording, AI notes, calendar reminders and where notes go on the tablet."
@@ -188,6 +188,8 @@ struct SettingsHeader: View {
 // MARK: - Appearance
 
 struct GeneralSettings: View {
+    @AppStorage(AppAccent.presetKey) private var accentPreset: AccentPreset = .standard
+    @AppStorage(AppAccent.customRGBKey) private var customAccentRGB = AppAccent.defaultCustomRGB
     @AppStorage("readerTheme") private var theme: ReaderTheme = .system
 
     var body: some View {
@@ -214,8 +216,50 @@ struct GeneralSettings: View {
                 Text("The theme applies to the library, the reader and your documents. Switch a single document from the reader's toolbar.")
                     .font(.caption).foregroundStyle(.secondary)
             }
+            Section("Accent colour") {
+                LazyVGrid(columns: [GridItem(.adaptive(minimum: 104), spacing: 8)], spacing: 8) {
+                    ForEach(AccentPreset.allCases) { preset in
+                        accentSwatch(preset)
+                    }
+                }
+                .padding(.vertical, 4)
+
+                if accentPreset == .custom {
+                    ColorPicker("Custom accent colour", selection: customAccentSelection, supportsOpacity: false)
+                }
+            }
         }
         .formStyle(.grouped)
+    }
+
+    private func accentSwatch(_ preset: AccentPreset) -> some View {
+        let accent = AppAccent(preset: preset, customRGB: customAccentRGB)
+        let selected = accentPreset == preset
+        return Button {
+            accentPreset = preset
+        } label: {
+            HStack(spacing: 6) {
+                Circle()
+                    .fill(accent.color)
+                    .overlay { Circle().strokeBorder(.primary.opacity(0.2)) }
+                    .frame(width: 12, height: 12)
+                Text(preset.title)
+                Spacer(minLength: 0)
+                if selected {
+                    Image(systemName: "checkmark").font(.caption2.weight(.semibold))
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .buttonStyle(.bordered)
+        .accessibilityAddTraits(selected ? .isSelected : [])
+    }
+
+    private var customAccentSelection: Binding<Color> {
+        Binding(
+            get: { AppAccent(preset: .custom, customRGB: customAccentRGB).color },
+            set: { if let rgb = AppAccent.rgb(for: $0) { customAccentRGB = rgb } }
+        )
     }
 }
 
@@ -734,6 +778,38 @@ struct UpdateSettings: View {
 
 // MARK: - System & Diagnostics
 
+private struct SampleDataSettings: View {
+    @Environment(AppModel.self) private var model
+    @State private var switching = false
+    @State private var launchError: String?
+
+    var body: some View {
+        Section("Sample Data") {
+            Text(SampleData.isActive
+                 ? "You’re using the local sample library with sync paused. Sample edits are saved between visits."
+                 : "Explore example notebooks, books, tasks and meetings in a separate local library. The app relaunches to switch libraries.")
+                .foregroundStyle(.secondary)
+            Button(SampleData.isActive ? "Return to My Library" : "Open Sample Library") {
+                switching = true
+                launchError = nil
+                Task {
+                    do {
+                        try MeetingRecorder.shared.flushPendingSave()
+                        try await SampleData.switchLibrary()
+                    } catch {
+                        launchError = error.localizedDescription
+                        switching = false
+                    }
+                }
+            }
+            .disabled(switching || model.isSyncing || MeetingRecorder.shared.state != .idle)
+            if let error = launchError ?? model.sampleDataError {
+                Text(error).foregroundStyle(.red)
+            }
+        }
+    }
+}
+
 struct SystemSettings: View {
     @Environment(AppModel.self) private var model
     @State private var tasks = TasksModel.shared
@@ -743,6 +819,7 @@ struct SystemSettings: View {
     var body: some View {
         Form {
             SettingsHeader(.system)
+            SampleDataSettings()
             Section("Library") {
                 let docs = model.documents.filter { !$0.isTrashed && !$0.isFolder }
                 Grid(horizontalSpacing: 12, verticalSpacing: 12) {

@@ -7,7 +7,7 @@ import SwiftUI
 /// the Tasks notebook). Off, the app is a plain reMarkable sync client with the reader, meetings and writing.
 enum ServerMode {
     static let key = "serverMode"
-    static var isOn: Bool { UserDefaults.standard.bool(forKey: key) }
+    static var isOn: Bool { !SampleData.isActive && UserDefaults.standard.bool(forKey: key) }
 
     /// A server feature runs only when server mode is on and the feature itself is switched on.
     static func enabled(_ featureKey: String, default fallback: Bool = true) -> Bool {

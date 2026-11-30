@@ -79,7 +79,7 @@ struct Workspace: View {
     @ViewBuilder private var main: some View {
         if let pane = model.activePane {
             PaneView(pane: pane)
-        } else if !model.isPaired && model.documents.isEmpty {
+        } else if !SampleData.isActive && !model.isPaired && model.documents.isEmpty {
             PairingView()
         } else if !searchText.trimmingCharacters(in: .whitespaces).isEmpty {
             BrowserView(section: section ?? .folder(""), searchText: $searchText, navigate: navigate)
@@ -573,6 +573,7 @@ struct TabletColumn: View {
     }
 
     private func syncLine(_ now: Date) -> String {
+        if SampleData.isActive { return "sample data · local only" }
         if !model.isPaired { return "not connected" }
         if model.isSyncing { return "syncing…" }
         guard let last = model.lastSync else { return "not synced yet" }

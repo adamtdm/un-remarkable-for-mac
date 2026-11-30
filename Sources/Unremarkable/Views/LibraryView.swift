@@ -27,7 +27,16 @@ struct LibraryView: View {
         .toolbar {
             ToolbarItem(placement: .principal) { SectionTabs(section: $section) }
             ToolbarItem(placement: .primaryAction) { ToolbarSearch(text: $searchText) }
-            ToolbarItem(placement: .primaryAction) { SyncStatusButton() }
+            ToolbarItem(placement: .primaryAction) {
+                if SampleData.isActive {
+                    Button { SettingsRouter.open(.system) } label: {
+                        Label("Sample Data", systemImage: "flask")
+                    }
+                    .help("Sample Data settings")
+                } else {
+                    SyncStatusButton()
+                }
+            }
         }
         .overlay {
             if model.showCommandPalette {
@@ -175,6 +184,7 @@ struct SectionTabs: View {
 // MARK: - Browser
 
 struct BrowserView: View {
+    @Environment(\.appAccent) private var accent
     @Environment(AppModel.self) private var model
     @Environment(\.columnUnit) private var unit
     @Environment(\.mainUnits) private var units
@@ -218,7 +228,7 @@ struct BrowserView: View {
         .overlay {
             if dropTargeted {
                 Rectangle()
-                    .strokeBorder(Paper.accent, style: StrokeStyle(lineWidth: 2, dash: [6]))
+                    .strokeBorder(accent.color, style: StrokeStyle(lineWidth: 2, dash: [6]))
                     .padding(6)
                     .overlay(Text("drop pdfs, epubs or markdown to send them to your remarkable").font(.mono(12.5))
                         .padding(.horizontal, 12).padding(.vertical, 8)
