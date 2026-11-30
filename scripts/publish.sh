@@ -22,11 +22,12 @@ SIZE=$(du -m "$OUT" | cut -f1)
 
 SHA=$(shasum -a 256 "$OUT" | cut -d' ' -f1)
 BYTES=$(stat -f%z "$OUT")
+# The zip is an absolute URL: copies up to 0.37 resolve a bare name against the feed's parent folder.
 # Release notes for the in-app updater: the commit message without its trailer.
 NOTES=$(git log -1 --format=%B | grep -v '^Co-Authored-By:' | sed -e :a -e '/^\n*$/{$d;N;ba' -e '}')
 MANIFEST=dist/mac-version.json
-python3 -c 'import json,sys; print(json.dumps(dict(version=sys.argv[1], date=sys.argv[2], commit=sys.argv[3], size=int(sys.argv[4]), sha256=sys.argv[5], notes=sys.argv[6].strip(), zip="Un-remarkable-mac.zip"), indent=2))' \
-  "$VERSION" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$COMMIT" "$BYTES" "$SHA" "$NOTES" > "$MANIFEST"
+python3 -c 'import json,sys; print(json.dumps(dict(version=sys.argv[1], date=sys.argv[2], commit=sys.argv[3], size=int(sys.argv[4]), sha256=sys.argv[5], notes=sys.argv[6].strip(), zip=sys.argv[7]), indent=2))' \
+  "$VERSION" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$COMMIT" "$BYTES" "$SHA" "$NOTES" "${DOWNLOAD_URL%/}/Un-remarkable-mac.zip" > "$MANIFEST"
 
 scp -q "$OUT" "$HOST:$DIR/Un-remarkable-mac.zip"
 # The manifest goes up last so the updater never sees a version whose zip isn't there yet.

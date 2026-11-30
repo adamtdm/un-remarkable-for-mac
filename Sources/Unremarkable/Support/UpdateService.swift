@@ -117,7 +117,7 @@ final class UpdateService {
         let work = FileManager.default.temporaryDirectory.appending(path: "unremarkable-update-\(UUID().uuidString)")
         do {
             try FileManager.default.createDirectory(at: work, withIntermediateDirectories: true)
-            let zipURL = URL(string: release.zip ?? "", relativeTo: base) ?? base.appending(path: "Un-remarkable-mac.zip")
+            let zipURL = Self.zipURL(release.zip, feed: base)
             let (file, resp) = try await URLSession.shared.download(for: URLRequest(url: zipURL, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 120))
             guard (resp as? HTTPURLResponse)?.statusCode == 200 else { throw RMUpdateError("Download failed (HTTP \((resp as? HTTPURLResponse)?.statusCode ?? 0)).") }
             let zip = work.appending(path: "app.zip")
@@ -141,6 +141,14 @@ final class UpdateService {
             try? FileManager.default.removeItem(at: work)
             phase = .failed(error.localizedDescription)
         }
+    }
+
+    /// The manifest's `zip` is an absolute URL, or a name inside the feed folder. (Resolving a bare name with
+    /// `relativeTo:` drops the feed's last path component, which 404s when the feed is in a subfolder.)
+    nonisolated static func zipURL(_ zip: String?, feed: URL) -> URL {
+        let name = zip?.trimmingCharacters(in: .whitespaces) ?? ""
+        if let url = URL(string: name), url.scheme != nil { return url }
+        return feed.appending(path: name.isEmpty ? "Un-remarkable-mac.zip" : name)
     }
 
     /// The new bundle must satisfy this copy's designated requirement: same signing certificate, same identifier.
